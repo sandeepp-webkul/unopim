@@ -65,7 +65,7 @@ class UserForm extends FormRequest
             'email'                 => [
                 'required',
                 'email',
-                Rule::unique('admins', 'email')->ignore($id, 'id'),
+                Rule::unique('admins', 'email')->whereNull('deleted_at')->ignore($id, 'id'),
             ],
             'password'              => [$id ? 'nullable' : 'required', 'min:'.$passwordMin, new PasswordWithoutSurroundingWhitespace],
             'current_password'      => $id

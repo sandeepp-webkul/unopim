@@ -51,7 +51,7 @@ class ManageRoles implements PimTool
                         ->get();
 
                     $rolesWithCount = $roles->map(function ($role): array {
-                        $userCount = DB::table('admins')->where('role_id', $role->id)->count();
+                        $userCount = DB::table('admins')->whereNull('deleted_at')->where('role_id', $role->id)->count();
 
                         return [
                             'id'              => $role->id,

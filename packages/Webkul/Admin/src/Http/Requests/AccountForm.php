@@ -48,7 +48,7 @@ class AccountForm extends FormRequest
 
         return [
             'name'               => 'required',
-            'email'              => ['email', Rule::unique('admins', 'email')->ignore($user?->id, 'id')],
+            'email'              => ['email', Rule::unique('admins', 'email')->whereNull('deleted_at')->ignore($user?->id, 'id')],
             'password'           => ['nullable', 'confirmed', 'min:'.$passwordMin, new PasswordWithoutSurroundingWhitespace],
             'current_password'   => Rule::when(
                 $this->filled('password'),

@@ -125,7 +125,7 @@ class BulkProductCompletenessJob implements ShouldBeUnique, ShouldQueue
         $userEmails = [];
 
         if ($userId) {
-            $admin = (array) DB::table('admins')->find($userId);
+            $admin = (array) DB::table('admins')->whereNull('deleted_at')->find($userId);
 
             if ($admin !== []) {
                 $userIds[] = $admin['id'];
@@ -137,6 +137,7 @@ class BulkProductCompletenessJob implements ShouldBeUnique, ShouldQueue
             $admins = DB::table('admins')
                 ->join('roles', 'admins.role_id', '=', 'roles.id')
                 ->where('roles.permission_type', 'all')
+                ->whereNull('admins.deleted_at')
                 ->select('admins.id', 'admins.email')
                 ->get();
 

@@ -50,7 +50,7 @@ class CatalogSummary implements PimTool
                 $totalChannels = DB::table('channels')->count();
                 $totalLocales = DB::table('locales')->where('status', 1)->count();
                 $totalCurrencies = DB::table('currencies')->where('status', 1)->count();
-                $totalUsers = DB::table('admins')->count();
+                $totalUsers = DB::table('admins')->whereNull('deleted_at')->count();
                 $totalRoles = DB::table('roles')->count();
 
                 // Recent imports/exports

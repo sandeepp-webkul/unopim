@@ -9,10 +9,12 @@ use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Laravel\Passport\Contracts\OAuthenticatable;
@@ -54,7 +56,7 @@ use Webkul\User\Jobs\RefreshGravatarPayload;
 ])]
 class Admin extends Authenticatable implements AdminContract, HistoryAuditable, OAuthenticatable, PresentableHistoryInterface
 {
-    use HasApiTokens, HasFactory, HistoryTrait, Notifiable;
+    use HasApiTokens, HasFactory, HistoryTrait, Notifiable, SoftDeletes;
 
     /**
      * Mirrors the `max-age=300` gravatar.com serves for avatar images, so an avatar replaced
@@ -202,6 +204,23 @@ class Admin extends Authenticatable implements AdminContract, HistoryAuditable, 
 
     protected static function booted(): void
     {
+        static::deleting(function (self $admin): void {
+            if ($admin->isForceDeleting()) {
+                return;
+            }
+
+            DB::table($admin->getTable())->where($admin->getKeyName(), $admin->getKey())->update([
+                'deleted_token'  => $admin->getKey(),
+                'api_token'      => null,
+                'sso_provider'   => null,
+                'sso_identifier' => null,
+            ]);
+        });
+
+        static::restoring(function (self $admin): void {
+            $admin->deleted_token = 0;
+        });
+
         static::saved(function (self $admin): void {
             if (! $admin->wasChanged(['email', 'use_gravatar'])) {
                 return;

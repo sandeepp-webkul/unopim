@@ -49,11 +49,36 @@ it('keeps custom attributes and every seeded table unchanged when the seeder run
 });
 
 it('runs again without failing on an install that has products', function (): void {
-    $product = Product::factory()->simple()->create();
+    $product = Product::factory()->simple()->withInitialValues()->create();
+    $familyGroupMappings = DB::table('attribute_family_group_mappings')
+        ->where('attribute_family_id', $product->attribute_family_id)
+        ->orderBy('id')
+        ->get(['id', 'attribute_group_id', 'position'])
+        ->all();
+    $groupMappings = DB::table('attribute_group_mappings')
+        ->whereIn('attribute_family_group_id', array_column($familyGroupMappings, 'id'))
+        ->orderBy('id')
+        ->get(['id', 'attribute_id', 'attribute_family_group_id', 'position'])
+        ->all();
+    $values = $product->values;
+    $familyId = $product->attribute_family_id;
 
     $this->seed(InstallerSeeder::class);
 
-    $this->assertDatabaseHas('products', ['id' => $product->id]);
+    $product->refresh();
+
+    expect($product->attribute_family_id)->toBe($familyId)
+        ->and($product->values)->toBe($values)
+        ->and(DB::table('attribute_family_group_mappings')
+            ->where('attribute_family_id', $familyId)
+            ->orderBy('id')
+            ->get(['id', 'attribute_group_id', 'position'])
+            ->all())->toEqual($familyGroupMappings)
+        ->and(DB::table('attribute_group_mappings')
+            ->whereIn('attribute_family_group_id', array_column($familyGroupMappings, 'id'))
+            ->orderBy('id')
+            ->get(['id', 'attribute_id', 'attribute_family_group_id', 'position'])
+            ->all())->toEqual($groupMappings);
 });
 
 it('keeps existing measurement families instead of recreating them', function (): void {

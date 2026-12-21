@@ -114,13 +114,6 @@ class DemoFamilySeeder extends Seeder
      */
     protected function seedGroupMappings(int $familyId, array $groups, $groupIds, $attributeIds): void
     {
-        $existingGroupIds = DB::table('attribute_family_group_mappings')
-            ->where('attribute_family_id', $familyId)
-            ->pluck('id');
-
-        DB::table('attribute_group_mappings')->whereIn('attribute_family_group_id', $existingGroupIds)->delete();
-        DB::table('attribute_family_group_mappings')->where('attribute_family_id', $familyId)->delete();
-
         $position = 1;
 
         foreach ($groups as $groupCode => $attributeCodes) {
@@ -130,24 +123,47 @@ class DemoFamilySeeder extends Seeder
                 continue;
             }
 
-            $mappingId = DB::table('attribute_family_group_mappings')->insertGetId([
-                'attribute_family_id' => $familyId,
-                'attribute_group_id'  => $groupId,
-                'position'            => $position++,
-            ]);
+            $mappingId = DB::table('attribute_family_group_mappings')
+                ->where('attribute_family_id', $familyId)
+                ->where('attribute_group_id', $groupId)
+                ->value('id');
+
+            if ($mappingId === null) {
+                $mappingId = DB::table('attribute_family_group_mappings')->insertGetId([
+                    'attribute_family_id' => $familyId,
+                    'attribute_group_id'  => $groupId,
+                    'position'            => $position,
+                ]);
+            }
+
+            $position++;
+
+            $existingAttributeIds = DB::table('attribute_group_mappings')
+                ->where('attribute_family_group_id', $mappingId)
+                ->pluck('attribute_id')
+                ->map(fn (mixed $id): int => (int) $id)
+                ->all();
 
             $rows = [];
             $attributePosition = 1;
 
             foreach ($attributeCodes as $code) {
+                $currentAttributePosition = $attributePosition++;
+
                 if (! isset($attributeIds[$code])) {
                     continue;
                 }
 
+                $attributeId = (int) $attributeIds[$code];
+
+                if (in_array($attributeId, $existingAttributeIds, true)) {
+                    continue;
+                }
+
                 $rows[] = [
-                    'attribute_id'              => (int) $attributeIds[$code],
-                    'attribute_family_group_id' => $mappingId,
-                    'position'                  => $attributePosition++,
+                    'attribute_id'              => $attributeId,
+                    'attribute_family_group_id' => (int) $mappingId,
+                    'position'                  => $currentAttributePosition,
                 ];
             }
 
@@ -166,8 +182,6 @@ class DemoFamilySeeder extends Seeder
     {
         $now = Date::now();
 
-        DB::table('completeness_settings')->where('family_id', $familyId)->delete();
-
         $rows = [];
 
         foreach ($channelIds as $channelId) {
@@ -185,6 +199,21 @@ class DemoFamilySeeder extends Seeder
                 ];
             }
         }
+
+        $existing = DB::table('completeness_settings')
+            ->where('family_id', $familyId)
+            ->whereIn('attribute_id', array_values($attributeIds->all()))
+            ->whereIn('channel_id', array_values($channelIds->all()))
+            ->get(['attribute_id', 'channel_id'])
+            ->mapWithKeys(fn (object $setting): array => [
+                $setting->attribute_id.':'.$setting->channel_id => true,
+            ])
+            ->all();
+
+        $rows = array_values(array_filter(
+            $rows,
+            fn (array $row): bool => ! isset($existing[$row['attribute_id'].':'.$row['channel_id']]),
+        ));
 
         foreach (array_chunk($rows, 200) as $chunk) {
             DB::table('completeness_settings')->insert($chunk);
